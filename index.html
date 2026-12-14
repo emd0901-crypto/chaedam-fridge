@@ -818,7 +818,7 @@
       <button type="button" class="btn-ghost" id="rerollBtn">🔄 다른 메뉴 보기</button>
       <button type="button" class="btn-primary" id="copyListBtn">📋 내 재료 목록 복사하기</button>
     </div>
-    <p class="modal-foot">복사한 목록을 챗GPT·클로드 같은 AI에 붙여넣으면 양념 분량까지 자세한 레시피를 물어볼 수 있어요.</p>
+    <p class="modal-foot">양념은 집에 흔히 있는 간장·된장·고추장·참기름·마늘 기준이에요. 복사한 목록을 챗GPT·클로드 같은 AI에 붙여넣으면 양념 분량까지 자세한 레시피를 물어볼 수 있어요.</p>
   </div>
 </div>
 
@@ -1035,7 +1035,7 @@
     { name: '김치찌개', emoji: '🍲', must: ['김치'], opt: ['돼지고기|삼겹살', '두부', '대파', '참치', '양파'], tag: '20분 찌개',
       how: '김치를 기름에 볶아 신맛을 날린 뒤 물 600ml를 붓고 10분 끓이고, 두부·대파를 넣어 3분 더 끓이세요.' },
     { name: '된장찌개', emoji: '🥣', must: ['두부|애호박|감자'], opt: ['된장', '양파', '대파', '버섯', '청경채'], tag: '15분 찌개',
-      how: '된장 1.5큰술을 풀어 끓인 물에 감자·애호박을 넣고 7분 끓인 뒤, 두부와 대파를 넣어 한소끔 더 끓이세요.' },
+      how: '된장 1.5큰술을 풀어 끓인 물에 애호박·감자 같은 채소를 넣고 7분 끓인 뒤, 두부와 대파를 넣어 한소끔 더 끓이세요.' },
     { name: '참치 김치찌개', emoji: '🐟', must: ['참치', '김치'], opt: ['두부', '대파', '양파', '고춧가루'], tag: '12분 찌개',
       how: '김치를 볶다가 물 500ml와 참치캔 기름째 넣고 7분 끓인 뒤, 두부와 대파를 넣어 마무리하세요.' },
     { name: '참치 마요 덮밥', emoji: '🍚', must: ['참치'], opt: ['계란', '밥|공깃밥', '마요네즈', '김', '양파'], tag: '7분 한 그릇',
@@ -1090,28 +1090,41 @@
     return scored;
   }
 
-  /* 같은 주재료 요리는 최대 2개까지만, 전체 3개 추천 */
+  /* 요리 이름으로 종류를 나눠 한 번에 국·무침·볶음이 섞이게 */
+  function dishKind(name) {
+    if (/국|찌개|탕/.test(name)) return '국·찌개';
+    if (/무침|겉절이|장아찌|라페/.test(name)) return '무침';
+    if (/덮밥|볶음밥|비빔밥|떡볶이|라면|군만두/.test(name)) return '한 그릇';
+    return '볶음·부침';
+  }
+
+  /* 같은 주재료 요리는 최대 2개, 종류는 한 번에 하나씩 */
   function pickRecipes(scored, offset, count) {
     var perPrimary = {};
     var pool = [];
     scored.forEach(function (s) {
-      var key = s.primary;
-      perPrimary[key] = (perPrimary[key] || 0) + 1;
-      if (perPrimary[key] <= 2) pool.push(s);
+      perPrimary[s.primary] = (perPrimary[s.primary] || 0) + 1;
+      if (perPrimary[s.primary] <= 2) pool.push(s);
     });
     if (pool.length === 0) return [];
+    var start = offset % pool.length;
+    var rotated = pool.slice(start).concat(pool.slice(0, start));
     var out = [];
-    for (var i = 0; i < pool.length && out.length < count; i++) {
-      out.push(pool[(i + offset) % pool.length]);
-    }
-    /* offset 회전으로 같은 요리가 중복되지 않게 */
-    var seen = {};
-    return out.filter(function (s) {
-      var k = s.dish.name;
-      if (seen[k]) return false;
-      seen[k] = 1;
-      return true;
+    var usedKinds = {};
+    rotated.forEach(function (s) {
+      if (out.length >= count) return;
+      var k = dishKind(s.dish.name);
+      if (usedKinds[k]) return;
+      usedKinds[k] = 1;
+      out.push(s);
     });
+    if (out.length < count) {
+      rotated.forEach(function (s) {
+        if (out.length >= count || out.indexOf(s) !== -1) return;
+        out.push(s);
+      });
+    }
+    return out;
   }
 
   /* ---------- 렌더 ---------- */
